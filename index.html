@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unde Scurte</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: o seară cu prietenii lângă un radio vechi — jucăuș, cald, nocturn
+   IDEA: scala unui radio cu unde scurte: frecvențe = ani, harta = antena
+   PICTURE: difuzorul cu grilaj + scala de ani cu acul roșu
+   COLOUR/TYPE: noapte teal-negru, scală albă caldă, ac portocaliu; Big Shoulders pe cifre, Work Sans în text
+   LAYOUT: o coloană pe telefon, radio sus, harta, scala, butonul mare jos */
+:root{--bg:#0e2326;--bg2:#163338;--land:#2c6a6e;--dial:#f4efe4;--ink:#f4efe4;--mute:#9db8b5;--acc:#ff6a3d;--ok:#7bd88f;--bad:#ff5b5b;--gold:#ffd166}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Work Sans",system-ui,sans-serif}
+body{overflow-x:clip}
+h1,h2,.big{font-family:"Big Shoulders Display",Impact,sans-serif;letter-spacing:.01em}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:10px 16px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:44px;line-height:1;font-weight:900;color:var(--dial)}
+header h1 span{color:var(--acc)}
+.tag{font-size:13px;color:var(--mute)}
+#warn{background:#5a2a1a;color:#ffe3d6;border-radius:12px;padding:12px 14px;margin:12px 0;font-size:15px}
+</style>
+<div class="wrap">
+<header><h1 class="big">Unde <span>Scurte</span></h1><span class="tag">prototip · ascultă, ghicește țara și anul</span></header>
+<div id="warn" class="hide"></div>
+
+<style>
+.modes{display:grid;gap:12px;margin-top:18px}
+.mode{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--bg2);border-radius:16px;padding:16px;text-align:left;color:var(--ink);width:100%}
+.mode b{font-family:"Big Shoulders Display";font-size:26px;display:block;line-height:1.1}
+.mode small{color:var(--mute);font-size:14px}
+.mode .pill{background:var(--acc);color:#1b0b05;font-weight:600;border-radius:99px;padding:6px 12px;font-size:14px;white-space:nowrap}
+.free{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.free button{background:var(--dial);color:#10272b;font-weight:600}
+.rules{color:var(--mute);font-size:15px;margin-top:18px}
+.rules b{color:var(--ink)}
+#records{margin-top:16px;font-size:15px}
+#records table{width:100%;border-collapse:collapse}
+#records td{padding:6px 0;border-bottom:1px solid #24464a}
+#records td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<section id="home">
+  <div class="modes">
+    <button class="mode" data-mode="daily"><span><b>Daily</b><small>5 piese, aceleași pentru toți azi. Compară scorul cu prietenii.</small></span><span class="pill" id="dailyPill">Joacă</span></button>
+    <button class="mode" data-mode="day"><span><b>Piesa zilei</b><small>O singură piesă, o singură șansă.</small></span><span class="pill" id="dayPill">Joacă</span></button>
+    <div class="mode" style="display:block"><b>Joc liber</b><small>Piese la întâmplare din toată colecția.</small>
+      <div class="free"><button data-n="5">5</button><button data-n="10">10</button><button data-n="20">20</button><button data-n="50">Maraton 50</button></div>
+    </div>
+  </div>
+  <p class="rules"><b>Cum se joacă:</b> pornești radioul, dai tap pe hartă unde crezi că a apărut piesa și alegi anul. Maxim <b>500</b> de puncte pentru loc și <b>500</b> pentru an. După ce vezi punctele poți juca <b>Double or Nothing</b>: scrii artistul. Dacă nimerești, dublezi runda. Dacă nu, o pierzi.</p>
+  <div id="records"></div>
+</section>
+
+<style>
+.bar{display:flex;justify-content:space-between;align-items:center;margin:14px 0 10px;font-size:15px;color:var(--mute)}
+.bar b{color:var(--ink);font-family:"Big Shoulders Display";font-size:24px}
+.radio{background:linear-gradient(160deg,#3a2a22,#1f1612);border-radius:22px;padding:14px;box-shadow:0 10px 30px #0008,inset 0 1px 0 #ffffff22}
+.spk{position:relative;height:170px;border-radius:14px;overflow:hidden;background:#000}
+.spk iframe,#yt{position:absolute;inset:0;width:100%;height:100%;border:0}
+.grille{position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(circle at 50% 50%,#0000 0 2.2px,#2a1d17 2.6px) 0 0/10px 10px,
+  linear-gradient(#3b2a20,#241913);display:flex;align-items:center;justify-content:center;transition:opacity .4s}
+.grille span{background:#241913e6;color:var(--dial);padding:6px 12px;border-radius:99px;font-size:14px}
+.spk.show .grille{opacity:0}
+.ctrl{display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap}
+.ctrl button{background:var(--dial);color:#241913;font-weight:600}
+.ctrl .play{background:var(--acc);color:#1b0b05;flex:1;font-size:18px}
+.eq{display:flex;gap:3px;align-items:flex-end;height:22px}
+.eq i{width:4px;background:var(--acc);height:4px;border-radius:2px}
+.on .eq i{animation:eq .8s infinite ease-in-out alternate}
+.eq i:nth-child(2){animation-delay:.2s}.eq i:nth-child(3){animation-delay:.4s}.eq i:nth-child(4){animation-delay:.1s}
+@keyframes eq{to{height:22px}}
+#err{margin-top:10px;font-size:14px;color:#ffd9cc}
+#err a{color:var(--gold)}
+</style>
+<section id="game" class="hide">
+  <div class="bar"><span>Runda <b id="rn">1</b> / <span id="rt">5</span></span><span id="modeName"></span><span>Scor <b id="sc">0</b></span></div>
+  <div class="radio" id="radio">
+    <div class="spk" id="spk"><div id="yt"></div><div class="grille"><span id="grilleTxt">difuzor</span></div></div>
+    <div class="ctrl">
+      <button class="play" id="play">▶ Pornește radioul</button>
+      <button id="back" aria-label="Înapoi 15 secunde">↺ 15s</button>
+      <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div id="err" class="hide"></div>
+  </div>
+
+<style>
+.fig{position:relative;height:min(58vw,380px);min-height:240px;margin-top:14px;border-radius:16px;overflow:hidden;background:#0a1b1d}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.fig .hint{position:absolute;left:10px;bottom:8px;font-size:13px;color:var(--mute);pointer-events:none}
+.country{fill:var(--land);stroke:#0a1b1d;stroke-width:.6;vector-effect:non-scaling-stroke}
+.country.hit{fill:var(--gold)}
+.sphere{fill:#0f2a2e}
+.grat{fill:none;stroke:#ffffff10;vector-effect:non-scaling-stroke}
+.ln{fill:none;stroke:var(--dial);stroke-dasharray:4 4;vector-effect:non-scaling-stroke;stroke-width:2}
+.mk{stroke:#0a1b1d;vector-effect:non-scaling-stroke;stroke-width:2}
+.mk.g{fill:var(--acc)}.mk.a{fill:var(--dial)}
+.dial{margin-top:14px;background:var(--dial);color:#10272b;border-radius:16px;padding:12px 14px}
+.dial .row{display:flex;align-items:center;gap:10px}
+.dial .yr{font-family:"Big Shoulders Display";font-size:52px;line-height:1;font-weight:900;flex:1;text-align:center;font-variant-numeric:tabular-nums}
+.dial button{background:#10272b;color:var(--dial);font-size:22px;width:52px}
+input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--acc);height:32px}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:#4d6b6e;font-variant-numeric:tabular-nums}
+#lock{width:100%;margin-top:14px;background:var(--acc);color:#1b0b05;font-weight:700;font-size:19px;min-height:54px}
+#lock:disabled{background:#3b5558;color:#9db8b5;cursor:default}
+</style>
+  <div class="fig" id="fig"><svg id="map"></svg><span class="hint" id="mapHint">Tap pe hartă · ciupește pentru zoom</span></div>
+  <div class="dial" id="dial">
+    <div class="row"><button id="ym" aria-label="Un an mai devreme">−</button><div class="yr" id="yr">1970</div><button id="yp" aria-label="Un an mai târziu">+</button></div>
+    <input type="range" id="yrange" min="1920" max="2026" value="1970" aria-label="Anul">
+    <div class="scale"><span>1920</span><span>1950</span><span>1980</span><span>2000</span><span>2026</span></div>
+  </div>
+  <button id="lock" disabled>Alege un loc pe hartă</button>
+
+<style>
+.sheet{margin-top:14px;background:var(--bg2);border-radius:18px;padding:16px}
+.pts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.pts div{background:#0e2326;border-radius:12px;padding:10px 4px}
+.pts b{display:block;font-family:"Big Shoulders Display";font-size:32px;line-height:1.1}
+.pts small{color:var(--mute);font-size:13px}
+.facts{margin:12px 0 0;color:var(--mute);font-size:15px}
+.don{margin-top:14px;border:2px dashed var(--gold);border-radius:14px;padding:14px}
+.don h3{margin:0 0 6px;font-family:"Big Shoulders Display";font-size:26px;color:var(--gold)}
+.don input{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:10px;border:0;margin:6px 0 10px;background:var(--dial);color:#10272b}
+.don .btns{display:flex;gap:8px;flex-wrap:wrap}
+.don .btns button{flex:1}
+.y{background:var(--gold);color:#2a1e00;font-weight:700}
+.n{background:#0e2326;color:var(--ink)}
+.card{margin-top:14px;background:var(--dial);color:#10272b;border-radius:16px;padding:16px}
+.card .art{font-family:"Big Shoulders Display";font-size:30px;line-height:1.05;font-weight:900}
+.card .tt{font-size:18px;font-weight:600;margin-top:2px}
+.card .meta{font-size:14px;color:#3d5a5d;margin-top:4px}
+.card p{margin:10px 0 0;font-size:15px}
+.card .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.card .acts a,.card .acts button{flex:1;text-align:center;text-decoration:none;background:#10272b;color:var(--dial);border-radius:12px;padding:11px 12px;font-weight:600;font-size:15px}
+.verdict{font-weight:700;margin-top:10px;font-size:17px}
+.verdict.w{color:var(--ok)}.verdict.l{color:var(--bad)}
+#next{width:100%;margin-top:14px;background:var(--acc);color:#1b0b05;font-weight:700;font-size:19px;min-height:54px}
+</style>
+  <div id="res" class="hide"></div>
+</section>
+
+<style>
+#end h2{font-size:42px;margin:18px 0 0;line-height:1}
+#end .tot{font-family:"Big Shoulders Display";font-size:64px;font-weight:900;color:var(--acc);line-height:1}
+#end .sub{color:var(--mute)}
+.share{background:var(--bg2);border-radius:14px;padding:14px;margin-top:14px;white-space:pre-wrap;font-size:15px}
+.endbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.endbtns button{flex:1;background:var(--dial);color:#10272b;font-weight:600}
+.endbtns .copy{background:var(--acc);color:#1b0b05}
+.disc{margin-top:22px}
+.disc h3{font-family:"Big Shoulders Display";font-size:28px;margin:0 0 8px}
+.disc ol{padding-left:22px;margin:0}
+.disc li{padding:8px 0;border-bottom:1px solid #24464a}
+.disc li a{color:var(--gold)}
+.disc .r{float:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+footer{color:#6f8f8c;font-size:13px;margin:28px 0 10px}
+</style>
+<section id="end" class="hide"></section>
+<footer>Prototip privat, de test. Piesele rulează prin YouTube; anul = prima lansare a înregistrării. Clasamentul e „ca la Wordle”: dai Copiază și lipești scorul în grup.</footer>
+</div>
+
+<script>
+{
+const S=[
+["TJly4gM-2mI","Bessie Smith","St. Louis Blues",1925,"SUA","New York","840",40.71,-74.01,"blues","„Împărăteasa blues-ului”, acompaniată de un Louis Armstrong foarte tânăr la cornet, pe o compoziție de W.C. Handy.",["bessie smith","bessie"]],
+["BTxhgmk_ofk","Louis Armstrong & His Hot Five","West End Blues",1928,"SUA","Chicago","840",41.88,-87.63,"jazz","Cadența de trompetă de la început e printre cele mai influente secunde din istoria jazzului.",["louis armstrong","armstrong","satchmo","hot five"]],
+["hEMvkPzqkAQ","Comedian Harmonists","Veronika, der Lenz ist da",1930,"Germania","Berlin","276",52.52,13.40,"schlager vocal","Sextet vocal berlinez care imita instrumente cu vocea; regimul nazist l-a destrămat la jumătatea anilor '30.",["comedian harmonists","harmonists"]],
+["YGcnxJOEdvE","Joséphine Baker","J'ai deux amours",1930,"Franța","Paris","250",48.86,2.35,"music-hall","Vedetă născută în America și adoptată de Paris; „Am două iubiri: țara mea și Parisul” i-a devenit emblemă.",["josephine baker","baker"]],
+["Gcxv7i02lXc","Carlos Gardel","Por una cabeza",1935,"Argentina","Buenos Aires","032",-34.60,-58.38,"tango","Tango compus de Gardel pentru filmul Tango Bar; în același an, Gardel a murit într-un accident de avion la Medellín.",["carlos gardel","gardel"]],
+["WEZwBhlWacM","Django Reinhardt & Quintette du Hot Club de France","Minor Swing",1937,"Franța","Paris","250",48.86,2.35,"jazz manouche","Chitaristul care cânta cu doar două degete funcționale la mâna stângă, alături de violonistul Stéphane Grappelli.",["django reinhardt","django","reinhardt","hot club de france","grappelli"]],
+["lg-cwSciN_M","Glenn Miller","In the Mood",1939,"SUA","New York","840",40.71,-74.01,"swing","Imnul erei swing; luni întregi a fost cea mai cântată piesă din tonomatele americane.",["glenn miller","miller"]],
+["mmkLbpbjTQ8","Vera Lynn","We'll Meet Again",1939,"Marea Britanie","Londra","826",51.51,-0.13,"pop de război","„Iubita trupelor” britanice; piesa a devenit simbolul despărțirilor din al Doilea Război Mondial.",["vera lynn","lynn"]],
+["-0KvBnIvTFs","Édith Piaf","La Vie en rose",1947,"Franța","Paris","250",48.86,2.35,"chanson","Cântecul-semnătură al lui Piaf, care a scris și versurile; muzica e de Louiguy.",["edith piaf","piaf"]],
+["DVFOUMJXdU8","Amália Rodrigues","Barco Negro",1955,"Portugalia","Lisabona","620",38.72,-9.14,"fado","Regina fado-ului, în filmul Les Amants du Tage; melodia pornește de la un cântec brazilian.",["amalia rodrigues","amalia","rodrigues"]],
+["e9BLw4W5KU8","Elvis Presley","Heartbreak Hotel",1956,"SUA","Memphis","840",35.15,-90.05,"rock and roll","Primul mare hit al lui Elvis la RCA, cel care l-a transformat în fenomen național.",["elvis presley","elvis","presley"]],
+["29GsbPkMK-g","João Gilberto","Chega de Saudade",1958,"Brazilia","Rio de Janeiro","076",-22.91,-43.17,"bossa nova","Single-ul văzut drept certificatul de naștere al bossa novei: chitara lui João, muzica lui Tom Jobim, versurile lui Vinicius de Moraes.",["joao gilberto","gilberto"]],
+["7wWiC0e3b2I","Domenico Modugno","Nel blu, dipinto di blu (Volare)",1958,"Italia","Roma","380",41.90,12.50,"canzone","A câștigat Sanremo, a ieșit doar a treia la Eurovision și a ajuns apoi pe locul 1 în America.",["domenico modugno","modugno"]],
+["zqNTltOGh5c","Miles Davis","So What",1959,"SUA","New York","840",40.71,-74.01,"jazz modal","Deschide Kind of Blue, adesea numit cel mai bine vândut album de jazz, cu Coltrane, Bill Evans și Cannonball Adderley.",["miles davis","miles","davis"]],
+["1KLxz_CszIA","Kyu Sakamoto","Ue o Muite Arukō",1961,"Japonia","Tokyo","392",35.68,139.69,"kayōkyoku","Lansată în Japonia în 1961; doi ani mai târziu a ajuns pe locul 1 în SUA sub numele „Sukiyaki”.",["kyu sakamoto","sakamoto","kyu"]],
+["KI_buoy9J38","Umm Kulthum","Enta Omri",1964,"Egipt","Cairo","818",30.04,31.24,"muzică arabă clasică","„Steaua Orientului” în prima ei colaborare cu Mohammed Abdel Wahab, supranumită „întâlnirea giganților”.",["umm kulthum","oum kalthoum","om kalthoum","umm kalthoum","um kalthum","kulthum","kalthoum","oum kalsoum"]],
+["TFr6G5zveS8","Lata Mangeshkar","Lag Jaa Gale",1964,"India","Mumbai","356",19.08,72.88,"muzică de film","Vocea a mii de filme indiene; piesa e din thrillerul Woh Kaun Thi?, pe muzica lui Madan Mohan.",["lata mangeshkar","lata","mangeshkar"]],
+["Xsen9Jh-TPo","Mikis Theodorakis","Zorba's Dance (Sirtaki)",1964,"Grecia","Atena","300",37.98,23.73,"coloană sonoră","Dansul din filmul Zorba Grecul; sirtaki-ul a fost creat practic pentru film, nu e un dans vechi.",["mikis theodorakis","theodorakis","mikis"]],
+["svitEEpI07E","Leonard Cohen","Suzanne",1967,"Canada","Montreal","124",45.50,-73.57,"folk","Poetul din Montreal, pe primul lui album; Suzanne era o femeie reală din oraș.",["leonard cohen","cohen"]],
+["HtUH9z_Oey8","The Beatles","Strawberry Fields Forever",1967,"Marea Britanie","Liverpool","826",53.41,-2.98,"rock psihedelic","Numită după un orfelinat din Liverpool lângă care se juca John Lennon în copilărie.",["beatles","lennon","john lennon"]],
+["JBJVVhn7iuo","Miriam Makeba","Pata Pata",1967,"Africa de Sud","Johannesburg","710",-26.20,28.05,"pop sud-african","„Mama Africa”, exilată de regimul apartheidului; piesa a devenit hit în SUA în 1967.",["miriam makeba","makeba","mama africa"]],
+["kVp0BB6J-HI","Czesław Niemen","Dziwny jest ten świat",1967,"Polonia","Varșovia","616",52.23,21.01,"soul / rock","Imn de protest în Polonia comunistă: „Ciudată e lumea asta”, cântat cu o voce de soul.",["czeslaw niemen","niemen"]],
+["ETqMNQw-a9M","Os Mutantes","Panis et Circenses",1968,"Brazilia","São Paulo","076",-23.55,-46.63,"tropicália","Psihedelie braziliană în plină dictatură militară, pe o piesă de Caetano Veloso și Gilberto Gil.",["os mutantes","mutantes"]],
+["mxtfdH3-TQ4","Desmond Dekker & The Aces","Israelites",1968,"Jamaica","Kingston","388",17.97,-76.79,"rocksteady","Unul dintre primele hituri internaționale ale muzicii jamaicane, ajuns pe locul 1 în Marea Britanie.",["desmond dekker","dekker"]],
+["CGt-rTDkMcM","Omega","Gyöngyhajú lány",1969,"Ungaria","Budapesta","348",47.50,19.04,"beat / rock","Cea mai cunoscută piesă rock maghiară, „Fata cu păr de perle”, reluată ulterior de Scorpions.",["omega"]],
+["BZqDeZ8ppl8","Víctor Jara","Te recuerdo Amanda",1969,"Chile","Santiago","152",-33.45,-70.67,"nueva canción","Cântăreț ucis după lovitura de stat din 1973; Amanda și Manuel erau numele părinților lui.",["victor jara","jara"]],
+["9ImkUjHQIpg","Googoosh","Do Panjereh",1970,"Iran","Teheran","364",35.69,51.39,"pop persan","Cea mai mare vedetă pop a Iranului de dinainte de 1979; după revoluție n-a mai putut cânta public până în 2000.",["googoosh","gugush","gugoosh","googoush"]],
+["6LL6NsBvhlI","Mercedes Sosa","Gracias a la vida",1971,"Argentina","Tucumán","032",-26.82,-65.22,"nueva canción","Vocea Americii Latine cântă piesa chilianei Violeta Parra.",["mercedes sosa","sosa","la negra"]],
+["8Q0yttxg0xk","Paco de Lucía","Entre dos aguas",1973,"Spania","Algeciras","724",36.13,-5.45,"flamenco","Rumba flamencă instrumentală care l-a făcut vedetă pe chitaristul din Algeciras.",["paco de lucia","paco","de lucia"]],
+["j_ev4tlHoeE","Phoenix","Andrii Popa",1974,"România","Timișoara","642",45.75,21.23,"rock cu folclor","Trupa din Timișoara a pus balada haiducului Andrii Popa pe rock, pe albumul Mugur de fluier.",["phoenix","transsylvania phoenix"]],
+["ACIYuW91Zms","Bob Marley & The Wailers","No Woman, No Cry",1974,"Jamaica","Kingston","388",17.97,-76.79,"reggae","De pe Natty Dread; versiunea live din 1975 a devenit cea mai cunoscută.",["bob marley","marley","wailers","the wailers"]],
+["hyC_0x8wruA","Kraftwerk","Autobahn",1974,"Germania","Düsseldorf","276",51.23,6.77,"electronic","Pe album, piesa trece de 22 de minute; pionierii muzicii electronice din Düsseldorf.",["kraftwerk"]],
+["xFrGuyw1V8s","ABBA","Dancing Queen",1976,"Suedia","Stockholm","752",59.33,18.07,"pop","Singurul număr 1 al ABBA în America; cântată la gala de dinaintea nunții regelui Suediei.",["abba"]],
+["-3j0nugz1Pw","Fela Kuti & Africa 70","Zombie",1976,"Nigeria","Lagos","566",6.52,3.38,"afrobeat","Afrobeat care batjocorea armata nigeriană; represaliile au dus la distrugerea comunei lui Fela, Kalakuta.",["fela kuti","fela","kuti","fela anikulapo kuti","africa 70","afrika 70"]],
+["l482T0yNkeo","AC/DC","Highway to Hell",1979,"Australia","Sydney","036",-33.87,151.21,"hard rock","Ultimul album cu Bon Scott, care a murit câteva luni mai târziu.",["acdc","ac dc","bon scott"]],
+["-BUZ_zRAmf0","Yellow Magic Orchestra","Rydeen",1979,"Japonia","Tokyo","392",35.68,139.69,"technopop","Trio-ul lui Ryuichi Sakamoto, pionieri ai sintetizatoarelor și ai sunetului de joc video.",["yellow magic orchestra","ymo","ryuichi sakamoto"]],
+["wEJusXRLk_w","Alla Pugacheva","Million alykh roz",1982,"URSS (Rusia)","Moscova","643",55.76,37.62,"estradă sovietică","Muzica e a letonului Raimonds Pauls, versurile ale lui Andrei Voznesenski; super-hit în toată URSS.",["alla pugacheva","pugacheva","pugaciova","alla pugaciova","алла пугачева","пугачева","пугачёва"]],
+["AT_0zXw2rRo","Nena","99 Luftballons",1983,"Germania","Berlin","276",52.52,13.40,"Neue Deutsche Welle","Hit anti-război din Germania de Vest: 99 de baloane confundate cu OZN-uri pornesc un război.",["nena"]],
+["Kvmo17lrZQM","Mariya Takeuchi","Plastic Love",1984,"Japonia","Tokyo","392",35.68,139.69,"city pop","Succes modest la lansare, devenit fenomen mondial pe YouTube peste 30 de ani.",["mariya takeuchi","takeuchi","mariya"]],
+["o3J3nrdS2_c","Juan Gabriel","Querida",1984,"Mexic","Ciudad Juárez","484",31.69,-106.42,"balada mexicană","„El Divo de Juárez”, unul dintre cei mai prolifici compozitori ai Mexicului.",["juan gabriel"]],
+["JGEJOAsQX2w","Kino","Gruppa krovi",1988,"URSS (Rusia)","Leningrad","643",59.94,30.31,"rock sovietic","Trupa lui Viktor Țoi din Leningrad, vocea generației perestroikăi.",["kino","viktor tsoi","tsoi","viktor toi","toi","кино","цой"]],
+["BCAacTVn3SU","Nusrat Fateh Ali Khan","Mustt Mustt",1990,"Pakistan","Faisalabad","586",31.42,73.08,"qawwali","Muzică devoțională sufi, pe un album făcut cu Michael Brook pentru casa de discuri a lui Peter Gabriel.",["nusrat fateh ali khan","nusrat","nfak","fateh ali khan"]],
+["hTWKbfoikeg","Nirvana","Smells Like Teen Spirit",1991,"SUA","Seattle","840",47.61,-122.33,"grunge","Piesa care a scos grunge-ul din Seattle și l-a pus pe MTV.",["nirvana","kurt cobain","cobain"]],
+["IG0KJ5wBuuU","Khaled","Didi",1992,"Algeria","Oran","012",35.70,-0.63,"raï","„Regele raï-ului” din Oran; piesa a fost hit și în lumea arabă, și în India.",["khaled","cheb khaled"]],
+["Mo4dmYifj0U","Cesária Évora","Sodade",1992,"Capul Verde","Mindelo","132",16.89,-24.98,"morna","„Diva desculță” din Mindelo; morna e bluesul insulelor Capului Verde.",["cesaria evora","evora","cesaria"]],
+["6Ejga4kJUts","The Cranberries","Zombie",1994,"Irlanda","Limerick","372",52.66,-8.63,"rock alternativ","Scrisă de Dolores O'Riordan după un atentat IRA din Anglia în care au murit doi copii.",["cranberries","dolores o riordan","dolores"]],
+["jPeheoBa2_Y","Björk","Army of Me",1995,"Islanda","Reykjavík","352",64.15,-21.94,"electronic","Prima piesă de pe albumul Post; clipul e regizat de Michel Gondry.",["bjork","björk"]],
+["2LdMMk8V3V8","Shakira","Estoy Aquí",1995,"Columbia","Barranquilla","170",10.96,-74.80,"pop-rock latino","Hitul care a lansat-o în America Latină, cu mult înainte de cariera în engleză.",["shakira"]],
+["o5cELP06Mik","Buena Vista Social Club","Chan Chan",1997,"Cuba","Havana","192",23.11,-82.37,"son cubanez","Compusă de Compay Segundo; albumul a fost înregistrat într-o săptămână la Havana, cu Ry Cooder.",["buena vista social club","buena vista","compay segundo","compay"]],
+["9UAwX1slv8g","Tarkan","Şımarık",1997,"Turcia","Istanbul","792",41.01,28.98,"pop turcesc","„Piesa cu pupici” care a dus pop-ul turcesc în topurile Europei.",["tarkan"]],
+["9MX-QejdVaQ","Sukhwinder Singh & Sapna Awasthi (muzica: A.R. Rahman)","Chaiyya Chaiyya",1998,"India","Mumbai","356",19.08,72.88,"Bollywood","Scena celebră din Dil Se, dansată pe acoperișul unui tren în mers; muzica e de A.R. Rahman.",["a r rahman","ar rahman","rahman","sukhwinder singh","sukhwinder","sapna awasthi"]],
+["A2VpR8HahKc","Daft Punk","One More Time",2000,"Franța","Paris","250",48.86,2.35,"french house","Primul single de pe Discovery, cu vocea lui Romanthony trecută prin efecte.",["daft punk"]],
+["YnopHCL1Jk8","O-Zone","Dragostea din tei",2003,"Moldova","Chișinău","498",47.01,28.86,"eurodance","„Numa numa”: trupa din Chișinău a devenit unul dintre primele meme-uri globale ale internetului.",["o zone","ozone","dan balan"]],
+["KUmZp8pR1uc","Amy Winehouse","Rehab",2006,"Marea Britanie","Londra","826",51.51,-0.13,"soul retro","Trei premii Grammy, cu soul în stil anii '60 produs de Mark Ronson.",["amy winehouse","winehouse","amy"]],
+["9tkeGLHxuTI","Tinariwen","Cler Achel",2007,"Mali","Kidal","466",18.44,1.41,"desert blues","Tuaregi din nordul Mali, foști rebeli, care au inventat „blues-ul deșertului” cu chitare electrice.",["tinariwen"]],
+["8N6PNgh3rBM","INNA","Hot",2008,"România","Mangalia","642",43.81,28.58,"dance","Din Mangalia în cluburile Europei, pe sunetul produs de Play & Win.",["inna"]],
+["NRtQmqqfdoc","Amadou & Mariam","Sabali",2008,"Mali","Bamako","466",12.64,-8.00,"pop malian","Cuplul de muzicieni nevăzători din Bamako, produs aici de Damon Albarn.",["amadou and mariam","amadou et mariam","amadou mariam","amadou","mariam"]],
+["VHoT4N43jK8","Stromae","Alors on danse",2009,"Belgia","Bruxelles","056",50.85,4.35,"electro / hip-house","Belgianul a pus o listă de griji existențiale pe un beat de club, și Europa a dansat.",["stromae"]],
+["9bZkp7q19f0","PSY","Gangnam Style",2012,"Coreea de Sud","Seul","410",37.57,126.98,"K-pop","Primul clip din istoria YouTube care a trecut de un miliard de vizualizări.",["psy","park jae sang"]],
+["nlcIKh6sBtc","Lorde","Royals",2013,"Noua Zeelandă","Auckland","554",-36.85,174.76,"pop minimalist","Scrisă de o adolescentă din Auckland; a câștigat Grammy pentru cântecul anului.",["lorde"]],
+["PvM79DJ2PmM","Tame Impala","The Less I Know the Better",2015,"Australia","Perth","036",-31.95,115.86,"psihedelic / indie","Proiectul lui Kevin Parker din Perth, care cântă și produce aproape totul singur.",["tame impala","kevin parker"]],
+["4rz_kQiBxaQ","Burna Boy","Ye",2018,"Nigeria","Port Harcourt","566",4.82,7.03,"afrofusion","Hitul care l-a dus din Nigeria în playlisturile lumii; mulți îl căutau din greșeală ca piesă a lui Kanye.",["burna boy","burna"]],
+["Rht7rBHuXW8","Rosalía","Malamente",2018,"Spania","Barcelona","724",41.39,2.17,"flamenco pop","Flamenco amestecat cu producție urbană; primul single de pe El mal querer.",["rosalia"]],
+["TmKh7lAwnBI","Bad Bunny & Jhay Cortez","Dákiti",2020,"Puerto Rico","San Juan","630",18.47,-66.11,"reggaeton","De pe primul album integral în spaniolă ajuns pe locul 1 în SUA.",["bad bunny","bunny","jhay cortez","jhayco"]]
+].map((r,i)=>({i,id:r[0],a:r[1],t:r[2],y:r[3],c:r[4],city:r[5],iso:r[6],lat:r[7],lon:r[8],g:r[9],b:r[10],al:r[11]}));
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>n.toLocaleString("ro-RO");
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const today=(()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")})();
+const todayRo=new Date().toLocaleDateString("ro-RO",{day:"numeric",month:"short",year:"numeric"});
+function hash(s){let h=2166136261;for(const ch of s){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){let a=seed;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function shuffle(arr,r){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+/* ---------- potrivirea numelui ---------- */
+const norm=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9Ѐ-ӿ]+/g," ").trim().replace(/^the /,"");
+function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[n]}
+function nameOk(guess,song){const g=norm(guess);if(g.length<2)return false;const list=[norm(song.a),...song.al.map(norm)];
+  return list.some(a=>{const tol=a.length<=4?0:a.length<=8?1:2;if(lev(g,a)<=tol)return true;return g.length>=4&&a.includes(g)&&g.length>=a.length*.6||a.length>=4&&g.includes(a)})}
+
+/* ---------- puncte ---------- */
+const locPts=km=>km<=150?500:Math.round(500*Math.exp(-(km-150)/2000));
+const yearPts=d=>Math.round(500*Math.exp(-Math.abs(d)/8));
+
+/* ---------- avertismente ---------- */
+function warn(t){const w=$("#warn");w.textContent=t;w.classList.remove("hide")}
+if(location.protocol==="file:")warn("Ai deschis jocul ca fișier. Ca să meargă muzica, urcă-l pe un link web (de ex. Netlify Drop) și deschide-l de acolo.");
+
+/* ---------- harta ---------- */
+let world=null,countries=[],proj,path,T=d3.zoomIdentity,zoom;
+const svg=d3.select("#map"),gMap=svg.append("g");
+const sphere={type:"Sphere"};
+function drawMap(){
+  const el=$("#fig"),W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;
+  proj=d3.geoNaturalEarth1().fitExtent([[6,6],[W-6,H-6]],sphere);path=d3.geoPath(proj);
+  gMap.selectAll("*").remove();
+  gMap.append("path").attr("class","sphere").attr("d",path(sphere));
+  gMap.append("path").attr("class","grat").attr("d",path(d3.geoGraticule10()));
+  gMap.selectAll(".country").data(countries).join("path").attr("class","country").attr("d",path);
+  gMap.append("g").attr("id","marks");
+  zoom.translateExtent([[0,0],[W,H]]).extent([[0,0],[W,H]]);
+  drawMarks();
+}
+zoom=d3.zoom().scaleExtent([1,14]).on("zoom",e=>{T=e.transform;gMap.attr("transform",T);sizeMarks()});
+svg.call(zoom).on("dblclick.zoom",null);
+function sizeMarks(){gMap.selectAll(".mk").attr("r",7/T.k)}
+new ResizeObserver(()=>{if(countries.length)drawMap()}).observe($("#fig"));
+fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json").then(r=>r.json()).then(t=>{world=t;countries=topojson.feature(t,t.objects.countries).features;drawMap()}).catch(()=>warn("Harta nu s-a putut încărca. Verifică internetul și reîncarcă pagina."));
+
+svg.on("click",ev=>{
+  if(!G||G.locked||!proj)return;
+  const q=T.invert(d3.pointer(ev,svg.node()));const ll=proj.invert(q);
+  if(!ll||isNaN(ll[0]))return;const back=proj(ll);if(!back||Math.hypot(back[0]-q[0],back[1]-q[1])>1)return;
+  G.guess=ll;drawMarks();const b=$("#lock");b.disabled=false;b.textContent="Fixează: "+$("#yr").textContent;
+});
+function drawMarks(){
+  const m=gMap.select("#marks");if(m.empty()||!G)return;m.selectAll("*").remove();
+  gMap.selectAll(".country").classed("hit",d=>G.revealed&&d.id===G.song.iso);
+  if(G.revealed&&G.guess){m.append("path").attr("class","ln").attr("d",path({type:"LineString",coordinates:[G.guess,[G.song.lon,G.song.lat]]}))}
+  if(G.revealed)m.append("circle").attr("class","mk a").attr("transform","translate("+proj([G.song.lon,G.song.lat])+")");
+  if(G.guess)m.append("circle").attr("class","mk g").attr("transform","translate("+proj(G.guess)+")");
+  sizeMarks();
+}
+
+/* ---------- anul ---------- */
+const yr=$("#yrange");
+function setYear(v){v=Math.max(1920,Math.min(2026,+v));yr.value=v;$("#yr").textContent=v;const b=$("#lock");if(G&&G.guess&&!G.locked)b.textContent="Fixează: "+v}
+yr.addEventListener("input",()=>setYear(yr.value));
+$("#ym").onclick=()=>setYear(+yr.value-1);$("#yp").onclick=()=>setYear(+yr.value+1);
+
+/* ---------- YouTube ---------- */
+let player=null,ytReady=false,wantPlay=false,playing=false;
+window.onYouTubeIframeAPIReady=()=>{ytReady=true};
+const tag=document.createElement("script");tag.src="https://www.youtube.com/iframe_api";document.head.appendChild(tag);
+setTimeout(()=>{if(!ytReady)warn("Playerul YouTube nu s-a încărcat. Deschide jocul de pe un link web (nu ca fișier) și verifică netul.")},9000);
+const startAt=s=>s.y<1950?4:30;
+function setPlaying(p){playing=p;$("#radio").classList.toggle("on",p);$("#play").textContent=p?"⏸ Pauză":"▶ Pornește radioul"}
+function loadSong(s,auto){
+  $("#err").classList.add("hide");$("#spk").classList.remove("show");$("#grilleTxt").textContent="difuzor";
+  if(!ytReady){return}
+  if(!player){wantPlay=auto;player=new YT.Player("yt",{videoId:s.id,playerVars:{start:startAt(s),playsinline:1,controls:0,rel:0,disablekb:1,fs:0,iv_load_policy:3,origin:location.origin},
+    events:{onReady:e=>{if(wantPlay)e.target.playVideo()},onStateChange:e=>setPlaying(e.data===1),onError:onYtErr}});return}
+  if(auto)player.loadVideoById({videoId:s.id,startSeconds:startAt(s)});else player.cueVideoById({videoId:s.id,startSeconds:startAt(s)});
+}
+function onYtErr(){
+  setPlaying(false);const e=$("#err");e.classList.remove("hide");
+  e.innerHTML='Piesa asta nu vrea să cânte în joc (restricție YouTube). <button id="skip" style="margin-left:6px;background:var(--gold);color:#2a1e00;min-height:36px;padding:6px 12px">Sari peste</button>';
+  $("#skip").onclick=skipSong;
+}
+$("#play").onclick=()=>{
+  if(!ytReady){warn("Playerul YouTube încă nu e gata. Mai așteaptă o secundă sau verifică netul.");return}
+  if(!player){loadSong(G.song,true);return}
+  if(playing)player.pauseVideo();else{player.playVideo();setTimeout(()=>{if(!playing)$("#grilleTxt").textContent="dacă nu pornește, atinge difuzorul"},1800)}
+};
+$("#back").onclick=()=>{if(player&&player.getCurrentTime)player.seekTo(Math.max(0,player.getCurrentTime()-15),true)};
+
+/* ---------- jocul ---------- */
+let G=null;
+const MODES={daily:"Daily",day:"Piesa zilei",free:"Joc liber"};
+function start(mode,n){
+  let order;
+  if(mode==="daily"){order=shuffle(S.map(s=>s.i),rng(hash("daily"+today)));n=5}
+  else if(mode==="day"){order=shuffle(S.map(s=>s.i),rng(hash("piesa-zilei"+today)));n=1}
+  else order=shuffle(S.map(s=>s.i),Math.random);
+  G={mode,n,order,ptr:n,list:order.slice(0,n),r:0,score:0,rounds:[]};
+  $("#home").classList.add("hide");$("#end").classList.add("hide");$("#game").classList.remove("hide");
+  $("#rt").textContent=n;$("#modeName").textContent=mode==="free"?(n===50?"Maraton":"Liber "+n):MODES[mode];
+  if(!countries.length)setTimeout(drawMap,300);else drawMap();
+  round();window.scrollTo({top:0});
+}
+function round(){
+  G.song=S[G.list[G.r]];G.guess=null;G.locked=false;G.revealed=false;
+  $("#rn").textContent=G.r+1;$("#sc").textContent=fmt(G.score);
+  $("#res").classList.add("hide");$("#res").innerHTML="";$("#dial").classList.remove("hide");$("#lock").classList.remove("hide");
+  const b=$("#lock");b.disabled=true;b.textContent="Alege un loc pe hartă";
+  setYear(1970);svg.transition().duration(300).call(zoom.transform,d3.zoomIdentity);
+  drawMarks();setPlaying(false);loadSong(G.song,G.r>0);
+}
+function skipSong(){
+  if(G.ptr>=G.order.length)return;
+  G.list[G.r]=G.order[G.ptr++];round();
+}
+$("#lock").onclick=()=>{
+  if(!G.guess||G.locked)return;G.locked=true;G.revealed=true;
+  const s=G.song,km=Math.round(d3.geoDistance(G.guess,[s.lon,s.lat])*6371);
+  const f=countries.find(c=>c.id===s.iso),inside=f?d3.geoContains(f,G.guess):false;
+  const lp=inside?500:locPts(km),dy=+yr.value-s.y,yp=yearPts(dy);
+  G.cur={km:inside?0:km,inside,dy,lp,yp,base:lp+yp,yearGuess:+yr.value};
+  drawMarks();svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity);
+  $("#dial").classList.add("hide");$("#lock").classList.add("hide");showResult();
+};
+function showResult(){
+  const c=G.cur,s=G.song,r=$("#res");r.classList.remove("hide");
+  const dist=c.inside?"Ai nimerit chiar țara!":"Ai fost la "+fmt(c.km)+" km.";
+  const yrs=c.dy===0?"Anul perfect!":"Ai zis "+c.yearGuess+", piesa e din "+s.y+" ("+(Math.abs(c.dy))+" ani diferență).";
+  r.innerHTML='<div class="sheet"><div class="pts"><div><b>'+c.lp+'</b><small>loc</small></div><div><b>'+c.yp+'</b><small>an</small></div><div><b style="color:var(--acc)">'+c.base+'</b><small>runda</small></div></div>'+
+  '<p class="facts">'+esc(dist)+' Piesa vine din <b style="color:var(--ink)">'+esc(s.c)+'</b> ('+esc(s.city)+'). '+esc(yrs)+'</p>'+
+  '<div class="don" id="don"><h3>Double or Nothing?</h3><div>Scrie numele artistului. Nimerești: <b>'+fmt(c.base*2)+'</b>. Greșești: <b>0</b>.</div>'+
+  '<input id="art" autocomplete="off" autocapitalize="words" placeholder="Artist sau trupă" aria-label="Numele artistului">'+
+  '<div class="btns"><button class="y" id="dbl">Dublez</button><button class="n" id="keep">Păstrez '+c.base+'</button></div></div></div><div id="card"></div>';
+  $("#dbl").onclick=()=>{const v=$("#art").value;if(!v.trim()){$("#art").focus();return}finish(true,nameOk(v,s),v)};
+  $("#art").addEventListener("keydown",e=>{if(e.key==="Enter")$("#dbl").click()});
+  $("#keep").onclick=()=>finish(false,false,"");
+  r.scrollIntoView({behavior:"smooth",block:"start"});
+}
+function finish(dbl,ok,typed){
+  const c=G.cur,s=G.song,pts=dbl?(ok?c.base*2:0):c.base;
+  G.score+=pts;$("#sc").textContent=fmt(G.score);
+  G.rounds.push({s,pts,dbl,ok,base:c.base});
+  $("#don").remove();
+  const v=dbl?(ok?'<div class="verdict w">Corect! Runda dublată: '+fmt(pts)+' puncte.</div>':'<div class="verdict l">Nu e „'+esc(typed)+'”. Runda se duce: 0 puncte.</div>'):'';
+  const last=G.r===G.n-1;
+  $("#card").innerHTML='<div class="card"><div class="art">'+esc(s.a)+'</div><div class="tt">'+esc(s.t)+'</div><div class="meta">'+s.y+' · '+esc(s.city)+', '+esc(s.c)+' · '+esc(s.g)+'</div>'+v+'<p>'+esc(s.b)+'</p>'+
+  '<div class="acts"><button id="vid">Arată clipul</button><a href="https://www.youtube.com/watch?v='+esc(s.id)+'" target="_blank" rel="noopener">Ascultă pe YouTube</a></div></div>'+
+  '<button id="next">'+(last?"Vezi rezultatul":"Următoarea piesă →")+'</button>';
+  $("#vid").onclick=()=>{$("#spk").classList.toggle("show");window.scrollTo({top:0,behavior:"smooth"})};
+  $("#next").onclick=()=>{if(last)end();else{G.r++;round();window.scrollTo({top:0,behavior:"smooth"})}};
+}
+function sq(r){return r.dbl&&r.ok?"🟪":r.pts>=800?"🟩":r.pts>=400?"🟨":r.pts>0?"🟧":"⬛"}
+function end(){
+  if(player&&player.pauseVideo)player.pauseVideo();
+  const max=G.n*1000,label=G.mode==="free"?(G.n===50?"Maraton 50":"Liber "+G.n):MODES[G.mode]+" "+todayRo;
+  const txt="Unde Scurte 📻 "+label+"\n"+fmt(G.score)+" / "+fmt(max)+"\n"+G.rounds.map(sq).join("")+(location.protocol.startsWith("http")?"\n"+location.origin+location.pathname:"");
+  const key=G.mode==="free"?"free"+G.n:G.mode,rec=store.get("us-rec",{});
+  const isBest=!rec[key]||G.score>rec[key].score;if(isBest)rec[key]={score:G.score,date:today};store.set("us-rec",rec);
+  if(G.mode!=="free")store.set("us-"+G.mode+"-"+today,{score:G.score,txt});
+  $("#game").classList.add("hide");const e=$("#end");e.classList.remove("hide");
+  e.innerHTML='<h2>'+esc(label)+'</h2><div class="tot">'+fmt(G.score)+'</div><div class="sub">din '+fmt(max)+' de bază'+(isBest?' · record personal!':'')+'</div>'+
+  '<div class="share" id="shareTxt"></div><div class="endbtns"><button class="copy" id="copy">Copiază pentru grup</button><button id="again">Altă rundă</button><button id="homeB">Meniu</button></div>'+
+  '<div class="disc"><h3>Ce ai descoperit</h3><ol>'+G.rounds.map(r=>'<li><span class="r">'+fmt(r.pts)+'</span><b>'+esc(r.s.a)+'</b> · '+esc(r.s.t)+' ('+r.s.y+', '+esc(r.s.c)+') · <a href="https://www.youtube.com/watch?v='+esc(r.s.id)+'" target="_blank" rel="noopener">ascultă</a></li>').join("")+'</ol></div>';
+  $("#shareTxt").textContent=txt;
+  $("#copy").onclick=()=>{navigator.clipboard.writeText(txt).then(()=>{$("#copy").textContent="Copiat ✓"}).catch(()=>{$("#copy").textContent="Selectează textul de mai sus"})};
+  $("#again").onclick=()=>start(G.mode==="free"?"free":"free",G.mode==="free"?G.n:5);
+  $("#homeB").onclick=home;window.scrollTo({top:0});
+}
+function home(){
+  if(player&&player.pauseVideo)player.pauseVideo();
+  $("#game").classList.add("hide");$("#end").classList.add("hide");$("#home").classList.remove("hide");
+  const d=store.get("us-daily-"+today,null),p=store.get("us-day-"+today,null);
+  $("#dailyPill").textContent=d?"Jucat: "+fmt(d.score):"Joacă";$("#dayPill").textContent=p?"Jucat: "+fmt(p.score):"Joacă";
+  const rec=store.get("us-rec",{}),names={daily:"Daily",day:"Piesa zilei",free5:"Liber 5",free10:"Liber 10",free20:"Liber 20",free50:"Maraton 50"};
+  const rows=Object.keys(names).filter(k=>rec[k]).map(k=>'<tr><td>'+names[k]+'</td><td>'+fmt(rec[k].score)+'</td></tr>').join("");
+  $("#records").innerHTML=rows?'<b>Recordurile tale</b> <span class="tag">(pe acest telefon)</span><table>'+rows+'</table>':"";
+}
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>start(b.dataset.mode));
+document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>start("free",+b.dataset.n));
+home();
+}
+</script>
+</body>
+</html>
