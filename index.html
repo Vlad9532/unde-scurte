@@ -31,7 +31,8 @@ button:focus-visible,input:focus-visible{outline:2px dashed var(--red);outline-o
 </style>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-<script src="songs.js"></script>
+<script src="songs.js?v=540"></script>
+<script src="daily.js?v=540"></script>
 </head>
 <body>
 
@@ -113,6 +114,21 @@ details.more p{margin:6px 0}
 .turn small{display:block;margin-top:8px;font-family:VT323,monospace;font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2)}
 .gramo{display:inline-block;width:26px;height:26px;vertical-align:-6px;margin-right:6px}
 .gramo svg{width:100%;height:100%;image-rendering:pixelated}
+#arch{max-width:600px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 12px 24px}
+#arch .sheet{padding:12px 14px 16px}
+.archTop{display:flex;align-items:center;justify-content:space-between;margin:-4px -6px 6px}
+.arow{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;width:100%;text-align:left;margin-top:8px;min-height:50px;padding:6px 12px}
+.arow b{font-family:VT323,monospace;font-weight:400;font-size:21px;letter-spacing:.08em}
+.arow small{display:block;color:var(--ink2);font-size:15px}
+.arow .st{font-family:VT323,monospace;font-size:20px;text-align:right;white-space:nowrap}
+.arow.done{background:var(--paper2);cursor:default}
+.hist{width:100%;border-collapse:collapse;font-size:16px;margin-top:6px}
+.hist td{padding:6px 0;border-bottom:1px dashed var(--ink2);vertical-align:top}
+.hist td:last-child{text-align:right;font-family:VT323,monospace;font-size:20px;white-space:nowrap}
+.hist small{color:var(--ink2)}
+.moreRow{position:relative}
+.archB{position:absolute;right:0;top:-7px;min-height:32px;padding:2px 10px;font-size:16px;letter-spacing:.06em}
+#arch h3{font-family:VT323,monospace;font-weight:400;font-size:20px;letter-spacing:.16em;color:var(--ink2);margin:18px 0 0}
 </style>
 <section id="home">
  <div class="sheet">
@@ -129,9 +145,10 @@ details.more p{margin:6px 0}
         <div class="row"><button data-n="5">5</button><button data-n="10">10</button><button data-n="20">20</button><button data-n="50">50</button></div></div>
     </div>
     <div class="seg"><button id="srcPrev">♪ Fragment 30s</button><button id="srcYt">▶ YouTube</button></div>
+    <div class="moreRow"><button class="archB" id="archB">🗓 Arhivă · Istoric</button>
     <details class="more"><summary>＋ Reguli · recorduri</summary>
       <p>Pornești radioul, pui pinul pe hartă și tragi acul pe scală până la an. Maxim 500 de puncte pentru loc și 500 pentru an. Apoi poți juca <b>Double or Nothing</b> scriind artistul; greșelile de tastare sunt iertate. Fragmentele de 30s vin din Apple Music; dacă lipsesc, jocul trece pe YouTube.</p>
-      <div id="records"></div></details>
+      <div id="records"></div></details></div>
   </div>
  </div>
 </section>
@@ -260,6 +277,7 @@ details.more p{margin:6px 0}
 footer{color:#e9d9b8;font-size:14px;text-align:center}
 </style>
 <section id="end" class="hide"></section>
+<section id="arch" class="hide"></section>
 <footer id="foot" style="max-width:600px;margin:0 auto;padding:0 16px 20px">Prototip privat · anul = prima lansare a înregistrării · clasament „ca la Wordle”</footer>
 
 <script>
@@ -443,15 +461,19 @@ $("#back15").onclick=()=>{if(mode==="prev"){audio.currentTime=Math.max(0,audio.c
 /* ---------- jocul ---------- */
 let G=null;
 const MODES={daily:"Daily",day:"Piesa zilei"};
-const modeLabel=()=>G.mode==="free"?(G.n===50?"Maraton 50":"Liber "+G.n):MODES[G.mode];
-function show(id){for(const x of ["home","game","end"])$("#"+x).classList.toggle("hide",x!==id);$("#foot").classList.toggle("hide",id!=="end");document.body.style.overflow=id==="game"?"hidden":""}
-function start(m,n){
-  let order;const all=S.map(s=>s.i);
-  if(m==="daily"){order=shuffle(all,rng(hash("daily"+today)));n=5}
-  else if(m==="day"){order=shuffle(all,rng(hash("piesa-zilei"+today)));n=1}
+const dayStr=k=>{const d=new Date();d.setDate(d.getDate()-k);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const roDate=(s,o)=>new Date(s+"T12:00:00").toLocaleDateString("ro-RO",o||{day:"numeric",month:"short"});
+const epOf=s=>Math.floor((new Date(s)-new Date("2026-12-06"))/864e5)+1;
+const modeLabel=()=>G.mode==="free"?(G.n===50?"Maraton 50":"Liber "+G.n):MODES[G.mode]+(G.date!==today?" · arhivă":"");
+function show(id){for(const x of ["home","game","end","arch"])$("#"+x).classList.toggle("hide",x!==id);$("#foot").classList.toggle("hide",id!=="end");document.body.style.overflow=id==="game"?"hidden":""}
+function start(m,n,date){
+  date=date||today;let order;const all=S.map(s=>s.i);
+  const fx=(window.DAILY||{})[date],idx=new Map(S.map(s=>[s.id,s.i])),fix=a=>{const v=a.map(id=>idx.get(id));return v.every(x=>x!==undefined)?v:null};
+  if(m==="daily"){const f=fx&&fix(fx.d);order=f?f.concat(shuffle(all.filter(i=>!f.includes(i)),rng(hash("rezerva"+date)))):shuffle(all,rng(hash("daily"+date)));n=5}
+  else if(m==="day"){const f=fx&&fix([fx.p]);order=f?f.concat(shuffle(all.filter(i=>!f.includes(i)),rng(hash("rezerva-p"+date)))):shuffle(all,rng(hash("piesa-zilei"+date)));n=1}
   else order=shuffle(all,Math.random);
   n=Math.min(n,order.length);
-  G={mode:m,n,order,ptr:n,list:order.slice(0,n),r:0,score:0,rounds:[]};
+  G={mode:m,n,date,order,ptr:n,list:order.slice(0,n),r:0,score:0,rounds:[]};
   show("game");hover=null;$("#rt").textContent=n;$("#modeName").textContent=modeLabel();
   requestAnimationFrame(()=>{size();round()});
 }
@@ -502,18 +524,20 @@ function finish(dbl,ok,typed){
 const sq=r=>r.dbl&&r.ok?"🟪":r.pts>=800?"🟩":r.pts>=400?"🟨":r.pts>0?"🟧":"⬛";
 function end(){
   stopAll();
-  const max=G.n*1000,lab=G.mode==="free"?modeLabel():modeLabel()+" · "+todayRo;
+  const max=G.n*1000,lab=G.mode==="free"?modeLabel():MODES[G.mode]+(G.mode==="daily"&&epOf(G.date)>0?" nr. "+epOf(G.date):"")+" · "+roDate(G.date);
   const txt="📻 Unde Scurte · "+lab+"\n"+fmt(G.score)+" / "+fmt(max)+"\n"+G.rounds.map(sq).join("")+(location.protocol.startsWith("http")?"\n"+location.origin+location.pathname:"");
   const key=G.mode==="free"?"free"+G.n:G.mode,rec=store.get("us-rec",{});
   const best=!rec[key]||G.score>rec[key].score;if(best)rec[key]={score:G.score,date:today};store.set("us-rec",rec);
-  if(G.mode!=="free")store.set("us-"+G.mode+"-"+today,{score:G.score});
+  const q=G.rounds.map(sq).join("");
+  if(G.mode!=="free")store.set("us-"+G.mode+"-"+G.date,{score:G.score,q});
+  const H=store.get("us-hist",[]);H.unshift({d:today,e:G.date,m:G.mode,n:G.n,s:G.score,x:max,q,p:G.rounds.map(r=>r.s.a+" – "+r.s.t)});store.set("us-hist",H.slice(0,100));
   show("end");const e=$("#end");
   e.innerHTML='<div class="sheet"><h2>'+esc(lab.toUpperCase())+'</h2><div class="tot">'+fmt(G.score)+'</div><div class="sub2">din '+fmt(max)+' de bază'+(best?' · <span class="gramo">'+window.__GRAMO+'</span>Gramofonul de aur: record personal!':'')+'</div>'+
   '<div class="share" id="shareTxt"></div><div class="endbtns"><button class="pri" id="copy">Copiază pentru grup</button><button id="again">Altă rundă</button><button id="homeB">Meniu</button></div>'+
   '<div class="disc"><h3>CE AI DESCOPERIT</h3><ol>'+G.rounds.map(r=>'<li><span class="r">'+fmt(r.pts)+'</span><b>'+esc(r.s.a)+'</b> · '+esc(r.s.t)+' ('+r.s.y+', '+esc(r.s.c)+') · <a href="https://www.youtube.com/watch?v='+esc(r.s.id)+'" target="_blank" rel="noopener">ascultă</a></li>').join("")+'</ol></div></div>';
   $("#shareTxt").textContent=txt;
   $("#copy").onclick=()=>{navigator.clipboard.writeText(txt).then(()=>{$("#copy").textContent="Copiat ✓"}).catch(()=>{$("#copy").textContent="Selectează textul"})};
-  $("#again").onclick=()=>start("free",G.mode==="free"?G.n:5);$("#homeB").onclick=home;window.scrollTo({top:0});
+  $("#again").onclick=()=>start("free",G.mode==="free"?G.n:5);$("#homeB").onclick=home;if(G.date!==today){$("#again").textContent="Arhivă";$("#again").onclick=archive}window.scrollTo({top:0});
 }
 function home(){
   stopAll();show("home");window.scrollTo({top:0});
@@ -524,6 +548,20 @@ function home(){
   const rows=Object.keys(names).filter(k=>rec[k]).map(k=>'<tr><td>'+names[k]+'</td><td>'+fmt(rec[k].score)+'</td></tr>').join("");
   $("#records").innerHTML=rows?'<div class="lab"><span class="gramo">'+window.__GRAMO+'</span>Recordurile tale</div><table>'+rows+'</table>':"";
 }
+function archive(){
+  stopAll();show("arch");window.scrollTo({top:0});
+  let h='<div class="sheet"><div class="archTop"><button class="back" id="archBack">← Meniu</button><h2>ARHIVĂ</h2></div>'+
+    '<div class="lab">Ultimele 7 emisiuni · câte 5 piese</div>';
+  for(let k=1;k<=7;k++){const ds=dayStr(k),ep=epOf(ds),r=store.get("us-daily-"+ds,null);
+    h+='<button class="arow'+(r?' done':'')+'" data-day="'+ds+'"'+(r?' disabled':'')+'><span><b>'+(ep>0?'Nr '+ep+' · ':'')+esc(roDate(ds,{weekday:"short",day:"numeric",month:"short"}))+'</b><small>'+(r?'jucată':'n-ai prins-o')+'</small></span>'+
+       '<span class="st">'+(r?fmt(r.score)+(r.q?'<br>'+r.q:''):'Joacă ▶')+'</span></button>'}
+  const H=store.get("us-hist",[]),nm=e=>e.m==="free"?(e.n===50?"Maraton 50":"Liber "+e.n):MODES[e.m]+(e.e&&e.e!==e.d?" (arhivă "+roDate(e.e)+")":"");
+  h+='<h3>ISTORICUL TĂU</h3>'+(H.length?'<table class="hist">'+H.slice(0,40).map(e=>'<tr><td>'+esc(roDate(e.d))+' · <b>'+esc(nm(e))+'</b><br><small>'+esc((e.p||[]).slice(0,5).join(" · "))+((e.p||[]).length>5?' …':'')+'</small></td><td>'+fmt(e.s)+'<br><small>/ '+fmt(e.x)+'</small><br>'+(e.n<=20?e.q:'')+'</td></tr>').join("")+'</table>':'<p class="more">Încă nimic. Fiecare joc terminat apare aici, cu scorul și piesele.</p>');
+  $("#arch").innerHTML=h+'</div>';
+  $("#archBack").onclick=home;
+  document.querySelectorAll("[data-day]").forEach(b=>b.onclick=()=>start("daily",5,b.dataset.day));
+}
+$("#archB").onclick=archive;
 document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>start(b.dataset.mode));
 document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>start("free",+b.dataset.n));
 /* ---------- vitrina de discuri: coperte inventate, în pixel art ---------- */
